@@ -3,42 +3,65 @@
 #include <stdint.h>
 #include "envelope.h" // EnvelopeConfig
 
-// Per-patch brightness: a one-pole low-pass on the mixed signal
-// whose cutoff is swept by its own envelope and opened further by the master
-// volume pot, so plucks darken as they decay and brass brightens as it gets
-// louder. Block rate: toneCutoffHz() -> toneCoefficientQ16(). Sample rate:
-// OnePoleLowpass::process().
+// Per-patch brightness: a two-pole (12 dB/oct) resonant Chamberlin
+// state-variable low-pass on the mixed signal, run 2x oversampled for
+// stability up to the SAMPLE_RATE_HZ / 4 cutoff clamp. Its cutoff is swept by
+// its own envelope and opened further by the master volume pot, so plucks
+// close as they decay and brass brightens (and blats) as it gets louder.
+// Block rate: toneCutoffHz() -> toneSvfCoefficients(). Sample rate:
+// SvfLowpass::process().
 //
 // Kept free of Arduino headers so test/run.sh can build it on the host.
+constexpr float TONE_Q_BUTTERWORTH = 0.7071f;
+constexpr float TONE_Q_MIN = 0.5f; // keeps the SAMPLE_RATE_HZ / 4 clamp stable
+constexpr float TONE_Q_MAX = 4.0f; // +12 dB peak at the cutoff
+
 struct ToneConfig {
   EnvelopeConfig filter; // sweeps the cutoff from cutoffMinHz (0) to cutoffMaxHz (1)
   uint16_t cutoffMinHz;
   uint16_t cutoffMaxHz;  // >= SAMPLE_RATE_HZ / 2 with cutoffMinHz the same: filter bypassed
+  float resonanceQ = TONE_Q_BUTTERWORTH; // clamped to [TONE_Q_MIN, TONE_Q_MAX]
 };
 
 // cutoffMin + (cutoffMax - cutoffMin) * filterEnvGain * (0.3 + 0.7 * volume);
 // filterEnvGain and volume are both 0..1.
 float toneCutoffHz(const ToneConfig &tone, float filterEnvGain, float volume);
 
-// k = 1 - exp(-2*pi*fc/fs) in Q16. At or above Nyquist returns exactly
-// 1 << 16, which makes OnePoleLowpass a bit-exact pass-through.
-int32_t toneCoefficientQ16(float cutoffHz);
+struct SvfCoefficients {
+  int32_t fQ16;    // 2*sin(pi*fc / (kOversample*fs)), fc clamped to SAMPLE_RATE_HZ / 4
+  int32_t dampQ16; // 1 / Q
+  bool bypass;     // cutoff >= Nyquist: process() returns x unchanged
+};
 
-class OnePoleLowpass {
+SvfCoefficients toneSvfCoefficients(float cutoffHz, float resonanceQ);
+
+class SvfLowpass {
 public:
-  void setCoefficientQ16(int32_t kQ16) { kQ16_ = kQ16; }
+  static const int kOversample = 2; // passes per sample, same input each pass
 
-  // y += (x - y) * k. The state carries kStateFracBits extra fractional bits
-  // so a low cutoff's tiny per-sample step doesn't truncate to 0 and leave
-  // the output stuck short of its input.
+  void setCoefficients(const SvfCoefficients &c) { c_ = c; }
+
+  // Two passes of low += f*band; high = x - low - q*band; band += f*high
+  // with the same input (2x oversampling). The state carries kStateFracBits
+  // extra fractional bits so low cutoffs settle exactly; |band| stays within
+  // about Q*|x| <= 2^25, so int32 state is enough and only the products need
+  // 64 bits. A resonant peak can exceed int16, so the output saturates
+  // rather than wrapping into a full-scale click.
   int16_t process(int16_t x) {
+    if (c_.bypass) return x;
     const int32_t xFixed = (int32_t)x * (1 << kStateFracBits);
-    y_ += (int32_t)(((int64_t)(xFixed - y_) * kQ16_) >> 16);
-    return (int16_t)(y_ >> kStateFracBits);
+    for (int pass = 0; pass < kOversample; pass++) {
+      low_ += (int32_t)(((int64_t)band_ * c_.fQ16) >> 16);
+      const int32_t high = xFixed - low_ - (int32_t)(((int64_t)band_ * c_.dampQ16) >> 16);
+      band_ += (int32_t)(((int64_t)high * c_.fQ16) >> 16);
+    }
+    const int32_t y = low_ >> kStateFracBits;
+    return (int16_t)(y > 32767 ? 32767 : (y < -32768 ? -32768 : y));
   }
 
 private:
   static const int kStateFracBits = 8;
-  int32_t kQ16_ = 1 << 16;
-  int32_t y_ = 0;
+  SvfCoefficients c_ = {0, 0, true};
+  int32_t low_ = 0;
+  int32_t band_ = 0;
 };

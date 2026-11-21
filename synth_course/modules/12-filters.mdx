@@ -143,10 +143,15 @@ events.
 ## Compare (spoiler)
 
 - `synth/tone.h` and `tone.cpp`:
-  - `ToneConfig` holds `{filter envelope, cutoffMinHz, cutoffMaxHz}`.
+  - `ToneConfig` holds `{filter envelope, cutoffMinHz, cutoffMaxHz, resonanceQ}`.
   - `toneCutoffHz()` is the volume-scaled mapping, `0.3 + 0.7 · volume`.
-  - `toneCoefficientQ16()` returns exactly `1 << 16` at or above Nyquist (bit-exact bypass).
-  - `OnePoleLowpass` carries `kStateFracBits` = 8.
+  - `toneSvfCoefficients()` returns `bypass` at or above Nyquist (bit-exact pass-through),
+    otherwise clamps the cutoff to `SAMPLE_RATE_HZ / 4` and Q to [0.5, 4] for the 2×
+    oversampled filter.
+  - `SvfLowpass` carries `kStateFracBits` = 8 and saturates its output to int16, since a
+    resonant peak can exceed full scale.
+  - The repo now ships the Stretch SVF. The one-pole reference (`toneCoefficientQ16()`,
+    `OnePoleLowpass`) is `synth/tone.h` at commit 6d945ed.
 - `synth/audio_task.cpp`: one `s_toneFilter` on the **mixed** signal, *after* the amp gain,
   and an `s_filterEnvelope` triggered with the amp envelope.
 - `synth/voices.h`: `kToneOpen`, `kTonePluck`, `kToneStruck`, `kToneBrass` and `kToneReed`.

@@ -87,7 +87,9 @@ produces audible brightness steps at each octave boundary. The changes are:
 
 **Test:** the existing budget and all-spreads tests, updated to the new level count.
 
-### 4. Two-pole resonant low-pass (realism)
+### 4. Two-pole resonant low-pass (realism) — ✅ done 2026-11-20
+
+Plan and results: `plans/2026-11-18_s3_step4_resonant_svf.md`.
 
 Replace `OnePoleLowpass` with an integer Chamberlin state-variable filter (12 dB/oct) and add a
 per-patch `resonanceQ` to `ToneConfig`. A 6 dB slope lets too much top end through even with

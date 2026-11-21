@@ -20,9 +20,9 @@ static int16_t s_voiceLevelQ15[MAX_VOICES];
 // applied to the mixed sample rather than each voice tracking its own.
 static Envelope s_ampEnvelope;
 // Phase 2 brightness: a second envelope, triggered alongside s_ampEnvelope,
-// sweeps the cutoff of one low-pass on the mixed signal (see tone.h).
+// sweeps the cutoff of one resonant 2-pole low-pass on the mixed signal (see tone.h).
 static Envelope s_filterEnvelope;
-static OnePoleLowpass s_toneFilter;
+static SvfLowpass s_toneFilter;
 // One LFO for the patch, scaling every voice's pitch (vibrato) and the amp
 // envelope's gain (tremolo); restarted at each note-on (see vibrato.h).
 static Vibrato s_vibrato;
@@ -125,8 +125,9 @@ static void audioTask(void *arg) {
                                            s_vibrato.amplitudeMultiplier());
       const float filterEnvGain =
           s_filterEnvelope.nextBlockGainQ15(AUDIO_BLOCK_FRAMES) / (float)VOLUME_Q15_ONE;
-      s_toneFilter.setCoefficientQ16(
-          toneCoefficientQ16(toneCutoffHz(kPatches[patchIndex].tone, filterEnvGain, volume)));
+      const ToneConfig &tone = kPatches[patchIndex].tone;
+      s_toneFilter.setCoefficients(
+          toneSvfCoefficients(toneCutoffHz(tone, filterEnvGain, volume), tone.resonanceQ));
 
       // Convert the master volume to Q15 once per block (not per sample) so
       // the only float math left is off the per-sample hot path. Muting is

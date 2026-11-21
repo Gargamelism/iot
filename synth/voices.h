@@ -130,15 +130,16 @@ static constexpr EnvelopeConfig kEnvSoft       = {60, 120, 80, 150, 250, }; // s
 static constexpr EnvelopeConfig kEnvBrass      = {25, 60, 90, 1000, 250, 20, 7000, 500};  // brass bite
 static constexpr EnvelopeConfig kEnvBowed      = {10, 100, 90, 200, 250, }; // bowed string: slow attack, long release
 
-// Brightness: {filter envelope, cutoffMinHz, cutoffMaxHz} — see tone.h. The
-// filter envelope sweeps the low-pass cutoff between min and max, scaled
-// down to 30% of the range at minimum master volume.
+// Brightness: {filter envelope, cutoffMinHz, cutoffMaxHz, resonanceQ} — see
+// tone.h. The filter envelope sweeps the low-pass cutoff between min and max,
+// scaled down to 30% of the range at minimum master volume. resonanceQ
+// defaults to 0.707 (no peak); Q 2 is +6 dB at the cutoff.
 static constexpr ToneConfig kToneOpen   = {kEnvOrgan, SAMPLE_RATE_HZ / 2, SAMPLE_RATE_HZ / 2};         // bypassed (min == max == Nyquist)
-static constexpr ToneConfig kTonePluck  = {{1, 300, 20, 150}, 600, 10000};    // bright snap, dulls within ~0.3 s
-static constexpr ToneConfig kToneStruck = {{1, 500, 25, 150}, 800, 10000};    // like pluck, a little slower
-static constexpr ToneConfig kToneBrass  = {{80, 0, 100, 100}, 1500, 8000};    // brightens as it speaks and with volume
+static constexpr ToneConfig kTonePluck  = {{1, 300, 20, 150}, 600, 10000, 1.2f};    // bright snap, dulls within ~0.3 s
+static constexpr ToneConfig kToneStruck = {{1, 500, 25, 150}, 800, 10000, 1.0f};    // like pluck, a little slower
+static constexpr ToneConfig kToneBrass  = {{80, 0, 100, 100}, 1500, 8000, 2.0f}; // brightens (and blats) as it speaks and with volume
 static constexpr ToneConfig kToneReed   = {{40, 0, 100, 300}, 2000, 10000};   // mild, mostly volume-driven
-static constexpr ToneConfig kToneStruckT = {{1, 500, 25, 150}, 1000, 10000};    // like pluck, a little slower
+static constexpr ToneConfig kToneStruckT = {{1, 500, 25, 150}, 1000, 10000, 1.0f};    // like pluck, a little slower
 
 // Vibrato: {rateHz, depthCents, delayMs, onsetMs, tremoloPercent} — see
 // vibrato.h. Each note starts plain for delayMs, then the depth fades in.
